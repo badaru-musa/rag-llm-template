@@ -41,9 +41,9 @@ langchain-google-genai==0.0.1
 
 # Enhanced Embedding Dependencies
 # OpenAI
-openai==1.3.7
+openai==1.6.1
 # Anthropic
-anthropic==0.7.7
+anthropic==0.8.0
 # Google
 google-generativeai==0.3.2
 google-cloud-aiplatform==1.38.1
