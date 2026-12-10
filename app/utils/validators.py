@@ -93,11 +93,11 @@ class Validator:
     def validate_url(url: str) -> bool:
         """Validate URL format"""
         pattern = re.compile(
-            r'^https?://'
+            r'^https?://'  # http:// or https://
             r'(?:(?:[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?\.)+[A-Z]{2,6}\.?|'  # domain
-            r'localhost|'
-            r'\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})'
-            r'(?::\d+)?'
+            r'localhost|'  # localhost
+            r'\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})'  # IP
+            r'(?::\d+)?'  # optional port
             r'(?:/?|[/?]\S+)$', re.IGNORECASE)
         
         return bool(pattern.match(url))
@@ -108,6 +108,7 @@ class Validator:
         issues = []
         
         def check_field(field_name: str, field_value: Any, field_schema: Dict[str, Any]):
+            # Check type
             expected_type = field_schema.get('type')
             if expected_type:
                 if expected_type == 'string' and not isinstance(field_value, str):
@@ -123,6 +124,7 @@ class Validator:
                 elif expected_type == 'dict' and not isinstance(field_value, dict):
                     issues.append(f"Field '{field_name}' must be a dictionary")
             
+            # Check constraints
             if isinstance(field_value, str):
                 min_length = field_schema.get('min_length')
                 max_length = field_schema.get('max_length')
@@ -147,11 +149,13 @@ class Validator:
                 if max_value is not None and field_value > max_value:
                     issues.append(f"Field '{field_name}' must be no more than {max_value}")
         
+        # Check required fields
         required_fields = schema.get('required', [])
         for field in required_fields:
             if field not in data:
                 issues.append(f"Required field '{field}' is missing")
         
+        # Check each field in data
         for field_name, field_value in data.items():
             if field_name in schema.get('properties', {}):
                 field_schema = schema['properties'][field_name]
@@ -188,8 +192,10 @@ class Validator:
         if not isinstance(text, str):
             text = str(text)
         
+        # Remove null bytes and control characters
         text = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]', '', text)
         
+        # Trim whitespace
         text = text.strip()
         
         # Limit length

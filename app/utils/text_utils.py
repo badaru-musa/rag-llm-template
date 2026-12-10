@@ -61,8 +61,8 @@ def format_file_size(size_bytes: int) -> str:
 
 def chunk_text(
     text: str,
-    chunk_size: int = 15000,
-    chunk_overlap: int = 1000,
+    chunk_size: int = 1000,
+    chunk_overlap: int = 200,
     separators: List[str] = None
 ) -> List[str]:
     """Split text into chunks with optional overlap"""
@@ -94,6 +94,7 @@ def chunk_text(
         if chunk:
             chunks.append(chunk)
         
+        # Move start position with overlap
         start = max(start + 1, best_break - chunk_overlap)
     
     return chunks
@@ -101,8 +102,11 @@ def chunk_text(
 
 def clean_text(text: str) -> str:
     """Clean and normalize text"""
+    # Remove extra whitespace
     text = re.sub(r'\s+', ' ', text)
+    # Remove control characters
     text = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x84\x86-\x9f]', '', text)
+    # Strip leading/trailing whitespace
     text = text.strip()
     
     return text
@@ -110,21 +114,25 @@ def clean_text(text: str) -> str:
 
 def extract_keywords(text: str, max_keywords: int = 10) -> List[str]:
     """Extract keywords from text (simple implementation)"""
+    # This is a basic implementation - in production you might use more sophisticated NLP
     import re
     from collections import Counter
     
+    # Common stop words
     stop_words = {
         'the', 'a', 'an', 'and', 'or', 'but', 'in', 'on', 'at', 'to', 'for', 'of', 
         'with', 'by', 'is', 'are', 'was', 'were', 'be', 'been', 'have', 'has', 'had',
         'do', 'does', 'did', 'will', 'would', 'could', 'should', 'may', 'might',
         'this', 'that', 'these', 'those', 'i', 'you', 'he', 'she', 'it', 'we', 'they'
     }
-
+    
+    # Extract words (alphanumeric, minimum 3 characters)
     words = re.findall(r'\b[a-zA-Z]{3,}\b', text.lower())
     
+    # Filter out stop words
     filtered_words = [word for word in words if word not in stop_words]
     
-
+    # Count frequency and return top keywords
     word_freq = Counter(filtered_words)
     keywords = [word for word, _ in word_freq.most_common(max_keywords)]
     
@@ -175,8 +183,8 @@ def validate_url(url: str) -> bool:
         r'^https?://'  # http:// or https://
         r'(?:(?:[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?\.)+[A-Z]{2,6}\.?|'  # domain...
         r'localhost|'  # localhost...
-        r'\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})'
-        r'(?::\d+)?'
+        r'\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})'  # ...or ip
+        r'(?::\d+)?'  # optional port
         r'(?:/?|[/?]\S+)$', re.IGNORECASE)
     
     return url_pattern.match(url) is not None
@@ -269,7 +277,9 @@ def save_json_file(data: Dict[str, Any], file_path: Union[str, Path]) -> bool:
 
 def normalize_whitespace(text: str) -> str:
     """Normalize whitespace in text"""
+    # Replace multiple whitespace with single space
     text = re.sub(r'\s+', ' ', text)
+    # Replace multiple newlines with double newline
     text = re.sub(r'\n\s*\n\s*\n+', '\n\n', text)
     return text.strip()
 

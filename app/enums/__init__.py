@@ -6,8 +6,8 @@ class LLMProvider(str, Enum):
     AZURE_OPENAI = "azure_openai"
     OPENAI = "openai"
     ANTHROPIC = "anthropic"
-    GEMINI = "gemini"
-    MISTRAL = "mistral"
+    GOOGLE = "google"
+    OLLAMA = "ollama"
     LOCAL = "local"
 
 
@@ -16,7 +16,27 @@ class EmbeddingProvider(str, Enum):
     LOCAL = "local"
     OPENAI = "openai"
     AZURE_OPENAI = "azure_openai"
-    CLAUDE = "claude"
+    GOOGLE = "google"
+    ANTHROPIC = "anthropic"
+    OLLAMA = "ollama"
+    COHERE = "cohere"
+
+
+class VectorStoreType(str, Enum):
+    """Vector Store Type enumeration"""
+    CHROMADB = "chromadb"
+    PINECONE = "pinecone"
+    WEAVIATE = "weaviate"
+    FAISS = "faiss"
+    QDRANT = "qdrant"
+
+
+class DatabaseType(str, Enum):
+    """Database Type enumeration"""
+    POSTGRESQL = "postgresql"
+    MYSQL = "mysql"
+    SQLITE = "sqlite"
+    MONGODB = "mongodb"
 
 
 class DocumentStatus(str, Enum):
@@ -40,6 +60,10 @@ class FileType(str, Enum):
     TXT = "txt"
     DOCX = "docx"
     MD = "md"
+    HTML = "html"
+    XML = "xml"
+    CSV = "csv"
+    JSON = "json"
 
 
 class UserRole(str, Enum):
@@ -47,3 +71,20 @@ class UserRole(str, Enum):
     ADMIN = "admin"
     USER = "user"
     VIEWER = "viewer"
+
+
+class RetrievalMode(str, Enum):
+    """Retrieval modes for RAG"""
+    SIMILARITY = "similarity"
+    MMR = "mmr"  # Maximal Marginal Relevance
+    SIMILARITY_SCORE_THRESHOLD = "similarity_score_threshold"
+    TOP_K = "top_k"
+
+
+class ChunkingStrategy(str, Enum):
+    """Text chunking strategies"""
+    FIXED_SIZE = "fixed_size"
+    SENTENCE = "sentence"
+    PARAGRAPH = "paragraph"
+    SEMANTIC = "semantic"
+    RECURSIVE = "recursive"

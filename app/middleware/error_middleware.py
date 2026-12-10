@@ -57,14 +57,12 @@ class ErrorHandlerMiddleware(BaseHTTPMiddleware):
             
         except Exception as exc:
             # Handle unexpected exceptions
-            import traceback
             logger.error(
-                f"Unexpected exception occurred: {str(exc)}",
+                f"Unexpected exception occurred",
                 extra={
                     "request_id": getattr(request.state, "request_id", None),
                     "exception_type": type(exc).__name__,
                     "error": str(exc),
-                    "traceback": traceback.format_exc(),
                 },
                 exc_info=True
             )
