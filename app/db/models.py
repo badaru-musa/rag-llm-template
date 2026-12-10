@@ -49,7 +49,8 @@ class User(Base, TimestampMixin):
     last_login = Column(DateTime(timezone=True), nullable=True)
     
     # Metadata for additional user information
-    metadata = Column(JSON, default={}, nullable=True)
+    # The attribute is "meta" because SQLAlchemy reserves "metadata". The column keeps the name "metadata".
+    meta = Column("metadata", JSON, default={}, nullable=True)
     
     # Relationships
     documents = relationship("Document", back_populates="user", cascade="all, delete-orphan")
@@ -86,7 +87,8 @@ class Document(Base, TimestampMixin):
     embedding_dimension = Column(Integer, nullable=True)
     
     # Processing metadata
-    metadata = Column(JSON, default={}, nullable=True)
+    # The attribute is "meta" because SQLAlchemy reserves "metadata". The column keeps the name "metadata".
+    meta = Column("metadata", JSON, default={}, nullable=True)
     
     # Relationships
     user = relationship("User", back_populates="documents")
@@ -117,7 +119,8 @@ class DocumentChunk(Base, TimestampMixin):
     embedding_dimension = Column(Integer, nullable=True)
     
     # Chunk metadata
-    metadata = Column(JSON, default={}, nullable=True)
+    # The attribute is "meta" because SQLAlchemy reserves "metadata". The column keeps the name "metadata".
+    meta = Column("metadata", JSON, default={}, nullable=True)
     
     # Relationships
     document = relationship("Document", back_populates="chunks")
@@ -140,7 +143,8 @@ class Conversation(Base, TimestampMixin):
     last_message_at = Column(DateTime(timezone=True), nullable=True)
     
     # Conversation metadata
-    metadata = Column(JSON, default={}, nullable=True)
+    # The attribute is "meta" because SQLAlchemy reserves "metadata". The column keeps the name "metadata".
+    meta = Column("metadata", JSON, default={}, nullable=True)
     
     # Relationships
     user = relationship("User", back_populates="conversations")
@@ -176,7 +180,8 @@ class ChatMessage(Base, TimestampMixin):
     user_feedback = Column(Integer, nullable=True)  # 1-5 rating
     
     # Message metadata
-    metadata = Column(JSON, default={}, nullable=True)
+    # The attribute is "meta" because SQLAlchemy reserves "metadata". The column keeps the name "metadata".
+    meta = Column("metadata", JSON, default={}, nullable=True)
     
     # Relationships
     conversation = relationship("Conversation", back_populates="messages")
@@ -205,7 +210,8 @@ class UserSession(Base, TimestampMixin):
     revoked_at = Column(DateTime(timezone=True), nullable=True)
     
     # Session metadata
-    metadata = Column(JSON, default={}, nullable=True)
+    # The attribute is "meta" because SQLAlchemy reserves "metadata". The column keeps the name "metadata".
+    meta = Column("metadata", JSON, default={}, nullable=True)
     
     # Relationships
     user = relationship("User", back_populates="user_sessions")
@@ -266,7 +272,8 @@ class ProcessingJob(Base, TimestampMixin):
     progress_message = Column(String(200), nullable=True)
     
     # Job metadata
-    metadata = Column(JSON, default={}, nullable=True)
+    # The attribute is "meta" because SQLAlchemy reserves "metadata". The column keeps the name "metadata".
+    meta = Column("metadata", JSON, default={}, nullable=True)
     
     def __repr__(self):
         return f"<ProcessingJob(id='{self.id}', type='{self.job_type}', status='{self.status}')>"
@@ -301,7 +308,8 @@ class AuditLog(Base, TimestampMixin):
     user_agent = Column(String(500), nullable=True)
     
     # Additional metadata
-    metadata = Column(JSON, default={}, nullable=True)
+    # The attribute is "meta" because SQLAlchemy reserves "metadata". The column keeps the name "metadata".
+    meta = Column("metadata", JSON, default={}, nullable=True)
     
     def __repr__(self):
         return f"<AuditLog(id={self.id}, type='{self.event_type}', user_id={self.user_id})>"
@@ -330,7 +338,8 @@ class PerformanceMetric(Base, TimestampMixin):
     timestamp = Column(DateTime(timezone=True), server_default=func.now(), nullable=False, index=True)
     
     # Additional context
-    metadata = Column(JSON, default={}, nullable=True)
+    # The attribute is "meta" because SQLAlchemy reserves "metadata". The column keeps the name "metadata".
+    meta = Column("metadata", JSON, default={}, nullable=True)
     
     def __repr__(self):
         return f"<PerformanceMetric(name='{self.metric_name}', value={self.value}, provider='{self.provider}')>"
