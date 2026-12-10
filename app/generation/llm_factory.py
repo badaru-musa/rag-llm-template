@@ -1,14 +1,29 @@
+from typing import List, Dict, Any, Optional, AsyncGenerator
 from abc import ABC, abstractmethod
-from typing import List, Dict, Any, Optional
+from langchain_core.language_models.base import BaseLanguageModel
+from langchain_core.language_models.llms import LLM
+from langchain_core.language_models.chat_models import BaseChatModel
+from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage, AIMessage
+from langchain_core.callbacks import CallbackManagerForLLMRun
 from app.enums import LLMProvider
 from app.exceptions import LLMServiceError, ConfigurationError
 from config import Settings
+from app.logger import logger
 
 
 class BaseLLMService(ABC):
-    """Abstract base class for LLM services"""
+    """Abstract base class for LLM services using LangChain"""
+    
+    def __init__(self, config: Settings):
+        self.config = config
+        self.llm: Optional[BaseLanguageModel] = None
+        self._initialize_llm()
     
     @abstractmethod
+    def _initialize_llm(self) -> None:
+        """Initialize the LangChain LLM"""
+        pass
+    
     async def generate_response(
         self,
         messages: List[Dict[str, str]],
@@ -17,339 +32,218 @@ class BaseLLMService(ABC):
         **kwargs
     ) -> str:
         """Generate a response from the LLM"""
-        pass
+        try:
+            if isinstance(self.llm, BaseChatModel):
+                # Convert messages to LangChain format
+                lc_messages = self._convert_messages(messages)
+                response = await self.llm.ainvoke(lc_messages, **kwargs)
+                return response.content
+            else:
+                # For non-chat models, combine messages into a single prompt
+                prompt = self._messages_to_prompt(messages)
+                response = await self.llm.ainvoke(prompt, **kwargs)
+                return response
+        except Exception as e:
+            logger.error(f"LLM generation error: {str(e)}")
+            raise LLMServiceError(f"Failed to generate response: {str(e)}")
     
-    @abstractmethod
     async def generate_streaming_response(
         self,
         messages: List[Dict[str, str]],
         max_tokens: Optional[int] = None,
         temperature: float = 0.7,
         **kwargs
-    ):
+    ) -> AsyncGenerator[str, None]:
         """Generate a streaming response from the LLM"""
-        pass
-
-
-class AzureOpenAIService(BaseLLMService):
-    """Azure OpenAI LLM service"""
-    
-    def __init__(self, config: Settings):
-        self.config = config
-        self._validate_config()
-        self._initialize_client()
-    
-    def _validate_config(self):
-        """Validate Azure OpenAI configuration"""
-        if not self.config.azure_openai_api_key:
-            raise ConfigurationError("Azure OpenAI API key is required")
-        if not self.config.azure_openai_endpoint:
-            raise ConfigurationError("Azure OpenAI endpoint is required")
-        if not self.config.azure_openai_deployment_name:
-            raise ConfigurationError("Azure OpenAI deployment name is required")
-    
-    def _initialize_client(self):
-        """Initialize Azure OpenAI client"""
         try:
-            from openai import AzureOpenAI
-            self.client = AzureOpenAI(
-                api_key=self.config.azure_openai_api_key,
-                api_version=self.config.azure_openai_api_version,
-                azure_endpoint=self.config.azure_openai_endpoint,
-            )
-        except ImportError:
-            raise ConfigurationError("OpenAI library not installed")
-    
-    async def generate_response(
-        self,
-        messages: List[Dict[str, str]],
-        max_tokens: Optional[int] = None,
-        temperature: float = 0.7,
-        **kwargs
-    ) -> str:
-        """Generate response using Azure OpenAI"""
-        try:
-            response = self.client.chat.completions.create(
-                model=self.config.azure_openai_deployment_name,
-                messages=messages,
-                max_tokens=max_tokens,
-                temperature=temperature,
-                **kwargs
-            )
-            return response.choices[0].message.content
+            if isinstance(self.llm, BaseChatModel):
+                lc_messages = self._convert_messages(messages)
+                async for chunk in self.llm.astream(lc_messages, **kwargs):
+                    if hasattr(chunk, 'content') and chunk.content:
+                        yield chunk.content
+            else:
+                prompt = self._messages_to_prompt(messages)
+                async for chunk in self.llm.astream(prompt, **kwargs):
+                    if chunk:
+                        yield chunk
         except Exception as e:
-            raise LLMServiceError(f"Azure OpenAI API error: {str(e)}")
+            logger.error(f"LLM streaming error: {str(e)}")
+            raise LLMServiceError(f"Failed to generate streaming response: {str(e)}")
     
-    async def generate_streaming_response(
-        self,
-        messages: List[Dict[str, str]],
-        max_tokens: Optional[int] = None,
-        temperature: float = 0.7,
-        **kwargs
-    ):
-        """Generate streaming response using Azure OpenAI"""
-        try:
-            stream = self.client.chat.completions.create(
-                model=self.config.azure_openai_deployment_name,
-                messages=messages,
-                max_tokens=max_tokens,
-                temperature=temperature,
-                stream=True,
-                **kwargs
-            )
-            for chunk in stream:
-                if chunk.choices[0].delta.content is not None:
-                    yield chunk.choices[0].delta.content
-        except Exception as e:
-            raise LLMServiceError(f"Azure OpenAI streaming error: {str(e)}")
-
-
-class OpenAIService(BaseLLMService):
-    """OpenAI LLM service"""
+    def _convert_messages(self, messages: List[Dict[str, str]]) -> List[BaseMessage]:
+        """Convert message format to LangChain messages"""
+        lc_messages = []
+        for msg in messages:
+            role = msg.get("role", "user")
+            content = msg.get("content", "")
+            
+            if role == "system":
+                lc_messages.append(SystemMessage(content=content))
+            elif role == "user":
+                lc_messages.append(HumanMessage(content=content))
+            elif role == "assistant":
+                lc_messages.append(AIMessage(content=content))
+        
+        return lc_messages
     
-    def __init__(self, config: Settings):
-        self.config = config
-        self._validate_config()
-        self._initialize_client()
-    
-    def _validate_config(self):
-        """Validate OpenAI configuration"""
-        if not self.config.openai_api_key:
-            raise ConfigurationError("OpenAI API key is required")
-    
-    def _initialize_client(self):
-        """Initialize OpenAI client"""
-        try:
-            from openai import OpenAI
-            self.client = OpenAI(api_key=self.config.openai_api_key)
-        except ImportError:
-            raise ConfigurationError("OpenAI library not installed")
-    
-    async def generate_response(
-        self,
-        messages: List[Dict[str, str]],
-        max_tokens: Optional[int] = None,
-        temperature: float = 0.7,
-        **kwargs
-    ) -> str:
-        """Generate response using OpenAI"""
-        try:
-            response = self.client.chat.completions.create(
-                model=self.config.openai_model,
-                messages=messages,
-                max_tokens=max_tokens,
-                temperature=temperature,
-                **kwargs
-            )
-            return response.choices[0].message.content
-        except Exception as e:
-            raise LLMServiceError(f"OpenAI API error: {str(e)}")
-    
-    async def generate_streaming_response(
-        self,
-        messages: List[Dict[str, str]],
-        max_tokens: Optional[int] = None,
-        temperature: float = 0.7,
-        **kwargs
-    ):
-        """Generate streaming response using OpenAI"""
-        try:
-            stream = self.client.chat.completions.create(
-                model=self.config.openai_model,
-                messages=messages,
-                max_tokens=max_tokens,
-                temperature=temperature,
-                stream=True,
-                **kwargs
-            )
-            for chunk in stream:
-                if chunk.choices[0].delta.content is not None:
-                    yield chunk.choices[0].delta.content
-        except Exception as e:
-            raise LLMServiceError(f"OpenAI streaming error: {str(e)}")
-
-
-class AnthropicService(BaseLLMService):
-    """Anthropic Claude LLM service"""
-    
-    def __init__(self, config: Settings):
-        self.config = config
-        self._validate_config()
-        self._initialize_client()
-    
-    def _validate_config(self):
-        """Validate Anthropic configuration"""
-        if not self.config.anthropic_api_key:
-            raise ConfigurationError("Anthropic API key is required")
-    
-    def _initialize_client(self):
-        """Initialize Anthropic client"""
-        try:
-            from anthropic import Anthropic
-            self.client = Anthropic(api_key=self.config.anthropic_api_key)
-        except ImportError:
-            raise ConfigurationError("Anthropic library not installed")
-    
-    async def generate_response(
-        self,
-        messages: List[Dict[str, str]],
-        max_tokens: Optional[int] = None,
-        temperature: float = 0.7,
-        **kwargs
-    ) -> str:
-        """Generate response using Anthropic Claude"""
-        try:
-            response = self.client.messages.create(
-                model=self.config.anthropic_model,
-                messages=messages,
-                max_tokens=max_tokens or 1000,
-                temperature=temperature,
-                **kwargs
-            )
-            return response.content[0].text
-        except Exception as e:
-            raise LLMServiceError(f"Anthropic API error: {str(e)}")
-    
-    async def generate_streaming_response(
-        self,
-        messages: List[Dict[str, str]],
-        max_tokens: Optional[int] = None,
-        temperature: float = 0.7,
-        **kwargs
-    ):
-        """Generate streaming response using Anthropic Claude"""
-        try:
-            stream = self.client.messages.create(
-                model=self.config.anthropic_model,
-                messages=messages,
-                max_tokens=max_tokens or 1000,
-                temperature=temperature,
-                stream=True,
-                **kwargs
-            )
-            for chunk in stream:
-                if chunk.type == "content_block_delta" and chunk.delta.text:
-                    yield chunk.delta.text
-        except Exception as e:
-            raise LLMServiceError(f"Anthropic streaming error: {str(e)}")
-
-
-class GeminiService(BaseLLMService):
-    """Google Gemini LLM service"""
-    
-    def __init__(self, config: Settings):
-        self.config = config
-        self._validate_config()
-        self._initialize_client()
-    
-    def _validate_config(self):
-        """Validate Gemini configuration"""
-        if not self.config.google_api_key:
-            raise ConfigurationError("Google API key is required")
-    
-    def _initialize_client(self):
-        """Initialize Gemini client"""
-        try:
-            import google.generativeai as genai
-            genai.configure(api_key=self.config.google_api_key)
-            self.client = genai.GenerativeModel(self.config.gemini_model)
-        except ImportError:
-            raise ConfigurationError("Google Generative AI library not installed")
-    
-    async def generate_response(
-        self,
-        messages: List[Dict[str, str]],
-        max_tokens: Optional[int] = None,
-        temperature: float = 0.7,
-        **kwargs
-    ) -> str:
-        """Generate response using Google Gemini"""
-        try:
-            # Convert messages to Gemini format
-            prompt = self._convert_messages_to_prompt(messages)
-            response = self.client.generate_content(
-                prompt,
-                generation_config={
-                    "temperature": temperature,
-                    "max_output_tokens": max_tokens,
-                }
-            )
-            return response.text
-        except Exception as e:
-            raise LLMServiceError(f"Gemini API error: {str(e)}")
-    
-    async def generate_streaming_response(
-        self,
-        messages: List[Dict[str, str]],
-        max_tokens: Optional[int] = None,
-        temperature: float = 0.7,
-        **kwargs
-    ):
-        """Generate streaming response using Google Gemini"""
-        try:
-            prompt = self._convert_messages_to_prompt(messages)
-            response = self.client.generate_content(
-                prompt,
-                generation_config={
-                    "temperature": temperature,
-                    "max_output_tokens": max_tokens,
-                },
-                stream=True
-            )
-            for chunk in response:
-                if chunk.text:
-                    yield chunk.text
-        except Exception as e:
-            raise LLMServiceError(f"Gemini streaming error: {str(e)}")
-    
-    def _convert_messages_to_prompt(self, messages: List[Dict[str, str]]) -> str:
-        """Convert chat messages to Gemini prompt format"""
+    def _messages_to_prompt(self, messages: List[Dict[str, str]]) -> str:
+        """Convert messages to a single prompt string"""
         prompt_parts = []
-        for message in messages:
-            role = message.get("role", "user")
-            content = message.get("content", "")
+        for msg in messages:
+            role = msg.get("role", "user")
+            content = msg.get("content", "")
+            
             if role == "system":
                 prompt_parts.append(f"System: {content}")
             elif role == "user":
-                prompt_parts.append(f"User: {content}")
+                prompt_parts.append(f"Human: {content}")
             elif role == "assistant":
                 prompt_parts.append(f"Assistant: {content}")
+        
         return "\n".join(prompt_parts)
 
 
+class AzureOpenAIService(BaseLLMService):
+    """Azure OpenAI LLM service using LangChain"""
+    
+    def _initialize_llm(self) -> None:
+        """Initialize Azure OpenAI LLM"""
+        try:
+            from langchain_openai import AzureChatOpenAI
+            
+            if not self.config.azure_openai_api_key:
+                raise ConfigurationError("Azure OpenAI API key is required")
+            if not self.config.azure_openai_endpoint:
+                raise ConfigurationError("Azure OpenAI endpoint is required")
+            
+            self.llm = AzureChatOpenAI(
+                azure_endpoint=self.config.azure_openai_endpoint,
+                api_key=self.config.azure_openai_api_key,
+                api_version=self.config.azure_openai_api_version,
+                deployment_name=self.config.azure_openai_deployment_name,
+                model_name=self.config.azure_openai_model_name,
+                temperature=0.7,
+                verbose=self.config.langchain_verbose,
+            )
+        except ImportError:
+            raise ConfigurationError("langchain-openai library not installed")
+
+
+class OpenAIService(BaseLLMService):
+    """OpenAI LLM service using LangChain"""
+    
+    def _initialize_llm(self) -> None:
+        """Initialize OpenAI LLM"""
+        try:
+            from langchain_openai import ChatOpenAI
+            
+            if not self.config.openai_api_key:
+                raise ConfigurationError("OpenAI API key is required")
+            
+            self.llm = ChatOpenAI(
+                api_key=self.config.openai_api_key,
+                model=self.config.openai_model,
+                temperature=0.7,
+                verbose=self.config.langchain_verbose,
+            )
+        except ImportError:
+            raise ConfigurationError("langchain-openai library not installed")
+
+
+class AnthropicService(BaseLLMService):
+    """Anthropic Claude LLM service using LangChain"""
+    
+    def _initialize_llm(self) -> None:
+        """Initialize Anthropic LLM"""
+        try:
+            from langchain_anthropic import ChatAnthropic
+            
+            if not self.config.anthropic_api_key:
+                raise ConfigurationError("Anthropic API key is required")
+            
+            self.llm = ChatAnthropic(
+                api_key=self.config.anthropic_api_key,
+                model=self.config.anthropic_model,
+                temperature=0.7,
+                verbose=self.config.langchain_verbose,
+            )
+        except ImportError:
+            raise ConfigurationError("langchain-anthropic library not installed")
+
+
+class GoogleService(BaseLLMService):
+    """Google Gemini LLM service using LangChain"""
+    
+    def _initialize_llm(self) -> None:
+        """Initialize Google LLM"""
+        try:
+            from langchain_google_genai import ChatGoogleGenerativeAI
+            
+            if not self.config.google_api_key:
+                raise ConfigurationError("Google API key is required")
+            
+            self.llm = ChatGoogleGenerativeAI(
+                google_api_key=self.config.google_api_key,
+                model=self.config.google_model,
+                temperature=0.7,
+                verbose=self.config.langchain_verbose,
+            )
+        except ImportError:
+            raise ConfigurationError("langchain-google-genai library not installed")
+
+
+class OllamaService(BaseLLMService):
+    """Ollama LLM service using LangChain"""
+    
+    def _initialize_llm(self) -> None:
+        """Initialize Ollama LLM"""
+        try:
+            from langchain_ollama import ChatOllama
+            
+            self.llm = ChatOllama(
+                base_url=self.config.ollama_base_url,
+                model=self.config.ollama_model,
+                temperature=0.7,
+                verbose=self.config.langchain_verbose,
+            )
+        except ImportError:
+            raise ConfigurationError("langchain-ollama library not installed")
+
+
 class LocalLLMService(BaseLLMService):
-    """Local LLM service (placeholder for local models)"""
+    """Local LLM service using LangChain (HuggingFace)"""
     
-    def __init__(self, config: Settings):
-        self.config = config
-        # TODO: Implement local model loading
-        raise NotImplementedError("Local LLM service not yet implemented")
-    
-    async def generate_response(
-        self,
-        messages: List[Dict[str, str]],
-        max_tokens: Optional[int] = None,
-        temperature: float = 0.7,
-        **kwargs
-    ) -> str:
-        """Generate response using local LLM"""
-        # TODO: Implement local model inference
-        raise NotImplementedError("Local LLM generation not yet implemented")
-    
-    async def generate_streaming_response(
-        self,
-        messages: List[Dict[str, str]],
-        max_tokens: Optional[int] = None,
-        temperature: float = 0.7,
-        **kwargs
-    ):
-        """Generate streaming response using local LLM"""
-        # TODO: Implement local model streaming
-        raise NotImplementedError("Local LLM streaming not yet implemented")
+    def _initialize_llm(self) -> None:
+        """Initialize Local LLM"""
+        try:
+            from langchain_community.llms import HuggingFacePipeline
+            from transformers import AutoTokenizer, AutoModelForCausalLM, pipeline
+            
+            # This is a placeholder implementation
+            # You can customize this based on your local model setup
+            model_name = getattr(self.config, 'local_model_path', 'microsoft/DialoGPT-medium')
+            
+            tokenizer = AutoTokenizer.from_pretrained(model_name)
+            model = AutoModelForCausalLM.from_pretrained(model_name)
+            
+            pipe = pipeline(
+                "text-generation",
+                model=model,
+                tokenizer=tokenizer,
+                max_length=1000,
+                temperature=0.7,
+            )
+            
+            self.llm = HuggingFacePipeline(pipeline=pipe)
+        except ImportError:
+            raise ConfigurationError("transformers library not installed for local LLM")
+        except Exception as e:
+            logger.warning(f"Failed to initialize local LLM: {str(e)}")
+            raise ConfigurationError("Local LLM initialization failed")
 
 
-class LLMFactory:
-    """Factory for creating LLM services"""
+class LangChainLLMFactory:
+    """Factory for creating LangChain-based LLM services"""
     
     def __init__(self, config: Settings):
         self.config = config
@@ -357,7 +251,8 @@ class LLMFactory:
             LLMProvider.AZURE_OPENAI: AzureOpenAIService,
             LLMProvider.OPENAI: OpenAIService,
             LLMProvider.ANTHROPIC: AnthropicService,
-            LLMProvider.GEMINI: GeminiService,
+            LLMProvider.GOOGLE: GoogleService,
+            LLMProvider.OLLAMA: OllamaService,
             LLMProvider.LOCAL: LocalLLMService,
         }
     
@@ -373,3 +268,20 @@ class LLMFactory:
             raise ConfigurationError(f"LLM service not found for provider: {provider}")
         
         return service_class(self.config)
+    
+    def register_service(self, provider: LLMProvider, service_class: type):
+        """Register a custom LLM service"""
+        self._services[provider] = service_class
+    
+    def list_providers(self) -> List[str]:
+        """List available LLM providers"""
+        return [provider.value for provider in self._services.keys()]
+    
+    def get_llm_instance(self, provider: str) -> BaseLanguageModel:
+        """Get the underlying LangChain LLM instance"""
+        service = self.create_llm(provider)
+        return service.llm
+
+
+# Backward compatibility alias
+LLMFactory = LangChainLLMFactory
