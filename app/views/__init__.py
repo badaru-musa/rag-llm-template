@@ -4,5 +4,5 @@ __all__ = [
     "auth",
     "chat", 
     "documents",
-    "health",
+    "health"
 ]
