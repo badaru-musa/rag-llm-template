@@ -1,15 +1,19 @@
+version: '3.8'
+
 services:
+  # =============================================================================
+  # MAIN APPLICATION
+  # =============================================================================
   app:
     build: .
     ports:
       - "8000:8000"
-    env_file:
-      - .env
     environment:
-      - DATABASE_URL=postgresql+asyncpg://postgres:password@db:5432/ragllm
+      - DATABASE_URL=postgresql://postgres:password@db:5432/ragllm
       - REDIS_URL=redis://redis:6379/0
       - CHROMA_HOST=chromadb
       - CHROMA_PORT=8000
+      # Override other settings via .env file
     volumes:
       - ./data:/app/data
       - ./app:/app/app
@@ -20,7 +24,14 @@ services:
     restart: unless-stopped
     networks:
       - rag-network
+    env_file:
+      - .env
 
+  # =============================================================================
+  # DATABASE OPTIONS - Choose one or use external
+  # =============================================================================
+  
+  # PostgreSQL (Default)
   db:
     image: postgres:15
     environment:
@@ -36,6 +47,38 @@ services:
     networks:
       - rag-network
 
+  # MySQL (Alternative - uncomment to use)
+  # mysql:
+  #   image: mysql:8.0
+  #   environment:
+  #     MYSQL_DATABASE: ragllm
+  #     MYSQL_USER: raguser
+  #     MYSQL_PASSWORD: password
+  #     MYSQL_ROOT_PASSWORD: rootpassword
+  #   volumes:
+  #     - mysql_data:/var/lib/mysql
+  #   ports:
+  #     - "3306:3306"
+  #   restart: unless-stopped
+  #   networks:
+  #     - rag-network
+
+  # MongoDB (Alternative - uncomment to use)
+  # mongodb:
+  #   image: mongo:7
+  #   environment:
+  #     MONGO_INITDB_DATABASE: ragllm
+  #   volumes:
+  #     - mongodb_data:/data/db
+  #   ports:
+  #     - "27017:27017"
+  #   restart: unless-stopped
+  #   networks:
+  #     - rag-network
+
+  # =============================================================================
+  # CACHING
+  # =============================================================================
   redis:
     image: redis:7-alpine
     ports:
@@ -46,24 +89,212 @@ services:
     networks:
       - rag-network
 
+  # =============================================================================
+  # VECTOR STORE OPTIONS - Choose one or use external
+  # =============================================================================
+  
+  # ChromaDB (Default)
   chromadb:
     image: chromadb/chroma:latest
     ports:
       - "8001:8000"
     environment:
       - CHROMA_SERVER_HOST=0.0.0.0
-      - CHROMA_SERVER_HTTP_PORT=9000
+      - CHROMA_SERVER_HTTP_PORT=8000
     volumes:
       - chroma_data:/chroma/chroma
     restart: unless-stopped
     networks:
       - rag-network
 
-volumes:
-  postgres_data:
-  redis_data:
-  chroma_data:
+  # Weaviate (Alternative - uncomment to use)
+  # weaviate:
+  #   image: semitechnologies/weaviate:latest
+  #   ports:
+  #     - "8080:8080"
+  #   environment:
+  #     QUERY_DEFAULTS_LIMIT: 25
+  #     AUTHENTICATION_ANONYMOUS_ACCESS_ENABLED: 'true'
+  #     PERSISTENCE_DATA_PATH: '/var/lib/weaviate'
+  #     DEFAULT_VECTORIZER_MODULE: 'none'
+  #     ENABLE_MODULES: ''
+  #     CLUSTER_HOSTNAME: 'node1'
+  #   volumes:
+  #     - weaviate_data:/var/lib/weaviate
+  #   restart: unless-stopped
+  #   networks:
+  #     - rag-network
 
+  # Qdrant (Alternative - uncomment to use)
+  # qdrant:
+  #   image: qdrant/qdrant:latest
+  #   ports:
+  #     - "6333:6333"
+  #     - "6334:6334"
+  #   volumes:
+  #     - qdrant_data:/qdrant/storage
+  #   restart: unless-stopped
+  #   networks:
+  #     - rag-network
+
+  # =============================================================================
+  # LOCAL LLM OPTIONS (Ollama)
+  # =============================================================================
+  
+  # Ollama (Uncomment to use local models)
+  # ollama:
+  #   image: ollama/ollama:latest
+  #   ports:
+  #     - "11434:11434"
+  #   volumes:
+  #     - ollama_data:/root/.ollama
+  #   restart: unless-stopped
+  #   networks:
+  #     - rag-network
+  #   # Uncomment below if you have NVIDIA GPU support
+  #   # deploy:
+  #   #   resources:
+  #   #     reservations:
+  #   #       devices:
+  #   #         - driver: nvidia
+  #   #           count: 1
+  #   #           capabilities: [gpu]
+
+  # =============================================================================
+  # MONITORING & OBSERVABILITY (Optional)
+  # =============================================================================
+  
+  # Prometheus (Uncomment to enable metrics)
+  # prometheus:
+  #   image: prom/prometheus:latest
+  #   ports:
+  #     - "9090:9090"
+  #   volumes:
+  #     - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml
+  #     - prometheus_data:/prometheus
+  #   restart: unless-stopped
+  #   networks:
+  #     - rag-network
+
+  # Grafana (Uncomment to enable dashboards)
+  # grafana:
+  #   image: grafana/grafana:latest
+  #   ports:
+  #     - "3000:3000"
+  #   environment:
+  #     - GF_SECURITY_ADMIN_PASSWORD=admin
+  #   volumes:
+  #     - grafana_data:/var/lib/grafana
+  #   restart: unless-stopped
+  #   networks:
+  #     - rag-network
+
+  # =============================================================================
+  # DEVELOPMENT TOOLS
+  # =============================================================================
+  
+  # Jupyter Notebook (Uncomment for development)
+  # jupyter:
+  #   build:
+  #     context: .
+  #     dockerfile: Dockerfile.jupyter
+  #   ports:
+  #     - "8888:8888"
+  #   volumes:
+  #     - ./Notebooks:/home/jovyan/work
+  #     - ./app:/home/jovyan/app
+  #     - ./data:/home/jovyan/data
+  #   environment:
+  #     - JUPYTER_ENABLE_LAB=yes
+  #   networks:
+  #     - rag-network
+
+# =============================================================================
+# VOLUMES
+# =============================================================================
+volumes:
+  # Database volumes
+  postgres_data:
+  mysql_data:
+  mongodb_data:
+  
+  # Cache volume
+  redis_data:
+  
+  # Vector store volumes
+  chroma_data:
+  weaviate_data:
+  qdrant_data:
+  
+  # LLM volumes
+  ollama_data:
+  
+  # Monitoring volumes
+  prometheus_data:
+  grafana_data:
+
+# =============================================================================
+# NETWORKS
+# =============================================================================
 networks:
   rag-network:
     driver: bridge
+
+# =============================================================================
+# CONFIGURATION PROFILES
+# =============================================================================
+
+# To use different configurations, create docker-compose.override.yml:
+
+# Example 1: Use MySQL instead of PostgreSQL
+# version: '3.8'
+# services:
+#   app:
+#     environment:
+#       - DATABASE_TYPE=mysql
+#       - DATABASE_URL=mysql://raguser:password@mysql:3306/ragllm
+#     depends_on:
+#       - mysql
+#       - redis
+#       - chromadb
+#   mysql:
+#     image: mysql:8.0
+#     environment:
+#       MYSQL_DATABASE: ragllm
+#       MYSQL_USER: raguser
+#       MYSQL_PASSWORD: password
+#       MYSQL_ROOT_PASSWORD: rootpassword
+
+# Example 2: Use Weaviate instead of ChromaDB
+# version: '3.8'
+# services:
+#   app:
+#     environment:
+#       - VECTOR_STORE_TYPE=weaviate
+#       - WEAVIATE_URL=http://weaviate:8080
+#     depends_on:
+#       - db
+#       - redis
+#       - weaviate
+#   weaviate:
+#     image: semitechnologies/weaviate:latest
+#     ports:
+#       - "8080:8080"
+
+# Example 3: Add Ollama for local LLMs
+# version: '3.8'
+# services:
+#   app:
+#     environment:
+#       - LLM_PROVIDER=ollama
+#       - OLLAMA_BASE_URL=http://ollama:11434
+#       - EMBEDDING_PROVIDER=ollama
+#     depends_on:
+#       - db
+#       - redis
+#       - chromadb
+#       - ollama
+#   ollama:
+#     image: ollama/ollama:latest
+#     ports:
+#       - "11434:11434"
