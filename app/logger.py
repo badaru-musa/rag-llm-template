@@ -214,6 +214,22 @@ def log_error(
     )
 
 
+def log_document_processing(
+    document_id: str,
+    stage: str,
+    success: bool = True,
+    **kwargs
+):
+    """Log a document processing stage"""
+    logger.info(
+        f"Document Processing: {stage}",
+        document_id=document_id,
+        stage=stage,
+        success=success,
+        **kwargs
+    )
+
+
 # Create specialized loggers for different components
 database_logger = StructuredLogger("rag_llm_template.database")
 llm_logger = StructuredLogger("rag_llm_template.llm")
