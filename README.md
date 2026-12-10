@@ -1,310 +1,331 @@
-# RAG LLM Template
+# RAG LLM Template v2.0
 
-A comprehensive, production-ready template for building Retrieval-Augmented Generation (RAG) applications with multiple LLM providers, vector databases, and a modern FastAPI backend.
+## 📁 Project Structure Update
 
-## Features
+**IMPORTANT**: The main application entry point has been **moved** from the root directory to `app/main.py` for better organization.
 
-### 🚀 **Multi-Provider LLM Support**
-- **Azure OpenAI** (default)
-- **OpenAI**
-- **Anthropic Claude**
-- **Google Gemini**
-- **Local Models** (extensible)
+### 🚀 How to Run the Application
 
-### 🧠 **Flexible Embedding Services**
-- **Local Embeddings** (sentence-transformers, default)
-- **OpenAI Embeddings**
-- **Azure OpenAI Embeddings**
-
-### 🗄️ **Dual Database Architecture**
-- **ChromaDB** for vector storage and NoSQL operations
-- **PostgreSQL** for relational data (users, conversations, metadata)
-- **Redis** for caching and session management
-
-### 📚 **Document Processing**
-- Support for PDF, DOCX, TXT, and Markdown files
-- Intelligent text chunking with overlap
-- Automatic metadata extraction
-- File upload validation and security
-
-### 🔐 **Authentication & Authorization**
-- JWT-based authentication
-- Role-based access control (Admin, User, Viewer)
-- Secure password hashing with bcrypt
-- Session management
-
-### 🎛️ **RAG Configuration**
-- Toggle vector search on/off per conversation
-- Configurable similarity thresholds
-- Adjustable chunk retrieval limits
-- Custom prompts and system messages
-
-### 🐳 **Production Ready**
-- Docker Compose orchestration
-- Health checks and monitoring
-- Comprehensive logging
-- Error handling and validation
-- Structured configuration management
-
-## Quick Start
-
-### Prerequisites
-- Docker and Docker Compose
-- Git
-
-### 1. Clone the Repository
+#### Option 1: Using the Run Script (Recommended)
 ```bash
-git clone <repository-url>
-cd rag-llm-template
+python run.py
 ```
 
-### 2. Environment Configuration
+#### Option 2: Direct Uvicorn Command
 ```bash
-# Copy the example environment file
-cp .env.example .env
+# Development
+uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 
-# Edit the environment file with your settings
-nano .env
+# Production
+uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 4
 ```
 
-**Required Configuration:**
+#### Option 3: Docker (if available)
 ```bash
-# Azure OpenAI (default LLM provider)
-AZURE_OPENAI_API_KEY=your_azure_openai_api_key
-AZURE_OPENAI_ENDPOINT=https://your-resource.openai.azure.com/
-AZURE_OPENAI_DEPLOYMENT_NAME=gpt-4
-
-# Database
-DATABASE_URL=postgresql://postgres:password@db:5432/ragllm
-
-# Security
-SECRET_KEY=your-secret-key-here
+docker-compose up --build
 ```
 
-### 3. Start the Application
-```bash
-# Build and start all services
-docker compose up --build
+---
 
-# Or run in detached mode
-docker compose up --build -d
-```
+## 🔧 **BREAKING CHANGES** - v2.0
 
-> **Note:** This template is configured for direct access on port 8000 for internal testing. For production deployments with nginx reverse proxy, see `docker/README_nginx.md`.
+### 1. **Application Entry Point**
+- **OLD**: `python main.py` 
+- **NEW**: `python run.py` or `uvicorn app.main:app`
 
-### 4. Access the Application
-- **API Documentation:** http://localhost:8000/docs
-- **Health Check:** http://localhost:8000/health
-- **Application:** http://localhost:8000
-
-## Architecture
-
-### Directory Structure
+### 2. **Project Structure**
 ```
 rag-llm-template/
-├── app/                    # Main application code
-│   ├── auth/              # Authentication services
-│   ├── db/                # Database models and connections
-│   ├── embeddings/        # Embedding services
-│   ├── enums/             # Enumerations
-│   ├── generation/        # LLM services and chat logic
-│   ├── ingestion/         # Document processing
-│   ├── middleware/        # FastAPI middleware
-│   ├── prompts/           # System prompts and templates
-│   ├── retrieval/         # Vector search and retrieval
-│   ├── schema/            # Pydantic schemas
-│   ├── utils/             # Utility functions
-│   ├── views/             # API endpoints
-│   └── main.py           # FastAPI application
-├── data/                  # Data storage
-│   ├── documents/         # Uploaded documents
-│   ├── vector_store/      # ChromaDB data
-│   └── db/               # Database files
-├── docker/               # Docker configuration
-├── docs/                 # Documentation
-├── migrations/           # Database migrations
-├── Notebooks/            # Jupyter notebooks
-├── tests/               # Test files
-├── docker-compose.yml   # Docker services
-├── Dockerfile           # Application container
-└── requirements.txt     # Python dependencies
+├── run.py                 # 🆕 New application runner
+├── main.py               # 📝 Now contains documentation only
+├── app/
+│   ├── main.py           # 🆕 Main application (moved from root)
+│   ├── dependencies.py   # ✅ Fixed dependency injection
+│   └── ...
+├── config.py
+├── requirements.txt
+└── ...
 ```
 
-## Configuration Options
+### 3. **Configuration Changes**
+- All configuration remains the same
+- Environment variables work unchanged
+- Provider switching still supported
 
-### LLM Providers
-Switch between different LLM providers by changing the `LLM_PROVIDER` environment variable:
+---
+
+## 🛠️ **Recent Fixes**
+
+### ✅ **Critical Issues Resolved**
+1. **Duplicate Main Files**: Resolved conflicting main.py files
+2. **Database Models**: Confirmed all models exist and are properly structured
+3. **Dependency Injection**: Fixed initialization and error handling
+4. **Import Paths**: Corrected all import references
+
+### ✅ **Enhanced Features**
+1. **Better Error Handling**: Comprehensive exception handling in dependencies
+2. **Improved Logging**: Enhanced logging throughout initialization process
+3. **Health Checks**: More robust health check system
+4. **Configuration Validation**: Enhanced validation with better error messages
+
+---
+
+## 📊 **Architecture Overview**
+
+This is a **production-ready** multi-provider RAG (Retrieval-Augmented Generation) application with:
+
+### 🤖 **Multi-LLM Support**
+- Azure OpenAI, OpenAI, Anthropic Claude, Google Gemini, Ollama (local models)
+
+### 🧠 **Multiple Embedding Providers** 
+- Local models, OpenAI, Azure OpenAI, Google, Ollama, Cohere, Anthropic (fallback)
+
+### 📊 **Pluggable Vector Stores**
+- ChromaDB, Pinecone, Weaviate, Qdrant
+
+### 🗄️ **Multiple Database Options**
+- PostgreSQL, MySQL, SQLite, MongoDB
+
+### 🔗 **LangChain Integration**
+- Advanced retrieval strategies (MMR, contextual compression, multi-query)
+- Composable pipelines and enhanced document processing
+
+### 🔧 **Plug-and-Play Architecture**
+- Switch entire AI stack via environment variables
+- Runtime provider switching capabilities
+- Multi-tenant support with per-tenant configurations
+
+---
+
+## ⚙️ **Configuration**
+
+Create a `.env` file based on `.env.example`:
 
 ```bash
-# Azure OpenAI (default)
-LLM_PROVIDER=azure_openai
+# Application Settings
+APP_NAME=RAG-LLM-Template
+DEBUG=true
+HOST=0.0.0.0
+PORT=8000
 
-# OpenAI
+# Database (choose one)
+DATABASE_TYPE=sqlite  # postgresql, mysql, sqlite, mongodb
+DATABASE_URL=sqlite:///./data/db/app.db
+
+# Vector Store (choose one)
+VECTOR_STORE_TYPE=chromadb  # chromadb, pinecone, weaviate, qdrant
+
+# LLM Provider (choose one)
+LLM_PROVIDER=openai  # azure_openai, openai, anthropic, google, ollama
+OPENAI_API_KEY=your-openai-api-key
+
+# Embedding Provider (choose one) 
+EMBEDDING_PROVIDER=local  # local, openai, azure_openai, google, ollama, cohere
+
+# Authentication
+SECRET_KEY=your-super-secret-key-here
+
+# Optional: Provider-specific settings
+AZURE_OPENAI_API_KEY=your-azure-key
+AZURE_OPENAI_ENDPOINT=https://your-resource.openai.azure.com/
+PINECONE_API_KEY=your-pinecone-key
+PINECONE_ENVIRONMENT=your-pinecone-env
+```
+
+---
+
+## 🚀 **Quick Start**
+
+1. **Install Dependencies**
+   ```bash
+   pip install -r requirements.txt
+   ```
+
+2. **Set Up Environment**
+   ```bash
+   cp .env.example .env
+   # Edit .env with your configuration
+   ```
+
+3. **Run Application**
+   ```bash
+   python run.py
+   ```
+
+4. **Access the Application**
+   - API Docs: http://localhost:8000/docs
+   - Health Check: http://localhost:8000/health
+   - Root Endpoint: http://localhost:8000/
+
+---
+
+## 📚 **API Endpoints**
+
+### 🏥 **Health & System**
+- `GET /` - Root endpoint with system info
+- `GET /health` - Basic health check
+- `GET /health/detailed` - Detailed system health
+- `GET /metrics` - Application metrics
+
+### 🔐 **Authentication**
+- `POST /auth/login` - User login
+- `POST /auth/register` - User registration
+- `GET /auth/me` - Current user info
+
+### 💬 **Chat & RAG**
+- `POST /chat/ask` - Ask question with RAG
+- `POST /chat/stream` - Streaming chat
+- `GET /chat/conversations` - Get conversations
+- `GET /chat/providers` - Available providers
+
+### 📄 **Document Management**
+- `POST /documents/upload` - Upload documents
+- `GET /documents` - List documents
+- `DELETE /documents/{id}` - Delete document
+
+---
+
+## 🔄 **Migration from v1.0**
+
+If upgrading from v1.0:
+
+1. **Update Run Commands**
+   ```bash
+   # Old way
+   python main.py
+   
+   # New way
+   python run.py
+   ```
+
+2. **Update Docker/Deployment Scripts**
+   ```bash
+   # Update any scripts that reference "main:app" to "app.main:app"
+   uvicorn app.main:app --host 0.0.0.0 --port 8000
+   ```
+
+3. **No Configuration Changes Required**
+   - All environment variables remain the same
+   - Provider configurations unchanged
+
+---
+
+## 🛠️ **Development**
+
+### **Project Structure**
+```
+rag-llm-template/
+├── run.py                          # Application runner
+├── config.py                       # Configuration management
+├── requirements.txt                # Dependencies
+├── app/
+│   ├── main.py                    # FastAPI application
+│   ├── dependencies.py            # Dependency injection
+│   ├── exceptions.py              # Custom exceptions
+│   ├── logger.py                  # Logging configuration
+│   ├── schema.py                  # Pydantic models
+│   ├── auth/                      # Authentication
+│   ├── db/                        # Database models & adapters
+│   ├── embeddings/                # Embedding providers
+│   ├── generation/                # LLM providers & chat service
+│   ├── ingestion/                 # Document processing
+│   ├── middleware/                # Custom middleware
+│   ├── retrieval/                 # Vector stores & retrieval
+│   ├── utils/                     # Utility functions
+│   └── views/                     # API endpoints
+├── data/                          # Data storage
+├── logs/                          # Log files (auto-created)
+└── tests/                         # Test files
+```
+
+### **Adding New Providers**
+
+#### **LLM Provider**
+```python
+# In app/generation/llm_factory.py
+class CustomLLMService(BaseLLMService):
+    def _initialize_llm(self):
+        # Your implementation
+        pass
+
+# Register in factory
+factory.register_service(LLMProvider.CUSTOM, CustomLLMService)
+```
+
+#### **Embedding Provider**
+```python  
+# In app/embeddings/embedding_factory.py
+class CustomEmbeddingService(BaseEmbeddingService):
+    async def embed_text(self, text: str) -> List[float]:
+        # Your implementation
+        pass
+
+# Register in factory
+factory.register_service(EmbeddingProvider.CUSTOM, CustomEmbeddingService)
+```
+
+---
+
+## 🔍 **Troubleshooting**
+
+### **Common Issues**
+
+#### **1. "ModuleNotFoundError: No module named 'app'"**
+**Solution**: Use the new run method:
+```bash
+python run.py
+```
+
+#### **2. "Configuration errors found"**
+**Solution**: Check your `.env` file and ensure all required keys are set:
+```bash
+# Check which provider you're using and ensure its keys are set
 LLM_PROVIDER=openai
-OPENAI_API_KEY=your_openai_key
-
-# Anthropic Claude
-LLM_PROVIDER=anthropic
-ANTHROPIC_API_KEY=your_anthropic_key
-
-# Google Gemini
-LLM_PROVIDER=gemini
-GOOGLE_API_KEY=your_google_key
+OPENAI_API_KEY=your-key-here
 ```
 
-### Embedding Providers
-Configure embedding services:
-
+#### **3. "Database connection failed"**
+**Solution**: Verify database configuration:
 ```bash
-# Local embeddings (default)
-EMBEDDING_PROVIDER=local
-LOCAL_EMBEDDING_MODEL=sentence-transformers/all-MiniLM-L6-v2
+# For SQLite (default)
+DATABASE_TYPE=sqlite
+DATABASE_URL=sqlite:///./data/db/app.db
 
-# OpenAI embeddings
-EMBEDDING_PROVIDER=openai
-OPENAI_API_KEY=your_openai_key
-
-# Azure OpenAI embeddings
-EMBEDDING_PROVIDER=azure_openai
-AZURE_EMBEDDING_DEPLOYMENT_NAME=text-embedding-ada-002
+# Ensure data/db/ directory exists
+mkdir -p data/db/
 ```
 
-### RAG Settings
-Fine-tune RAG behavior:
-
+#### **4. "Vector store initialization failed"**
+**Solution**: Check vector store settings:
 ```bash
-# Vector search toggle
-USE_VECTOR_SEARCH=True
+# For ChromaDB (default)
+VECTOR_STORE_TYPE=chromadb
+# No additional config needed
 
-# Retrieval parameters
-MAX_CHUNKS_RETURNED=5
-CHUNK_SIZE=1000
-CHUNK_OVERLAP=200
-SIMILARITY_THRESHOLD=0.7
+# For Pinecone
+VECTOR_STORE_TYPE=pinecone
+PINECONE_API_KEY=your-key
+PINECONE_ENVIRONMENT=your-env
 ```
 
-## API Usage
+---
 
-### Authentication
-```bash
-# Register a new user
-curl -X POST "http://localhost:8000/auth/register" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "username": "testuser",
-    "email": "test@example.com",
-    "password": "SecurePass123!",
-    "full_name": "Test User"
-  }'
+## 📞 **Support**
 
-# Login
-curl -X POST "http://localhost:8000/auth/login" \
-  -H "Content-Type: application/x-www-form-urlencoded" \
-  -d "username=testuser&password=SecurePass123!"
-```
+- **Documentation**: Check the `/docs` endpoint when running
+- **Logs**: Check the `logs/` directory for detailed error information
+- **Health Check**: Visit `/health/detailed` for system diagnostics
 
-### Document Upload
-```bash
-# Upload a document
-curl -X POST "http://localhost:8000/documents/upload" \
-  -H "Authorization: Bearer YOUR_TOKEN" \
-  -F "file=@document.pdf" \
-  -F "title=My Document"
-```
+---
 
-### Chat
-```bash
-# Send a chat message
-curl -X POST "http://localhost:8000/chat/" \
-  -H "Authorization: Bearer YOUR_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "message": "What is the main topic of my documents?",
-    "use_vector_search": true,
-    "max_chunks": 5
-  }'
-```
+## 🎯 **Next Steps**
 
-## Development
+1. **Set up your providers** (LLM, embedding, vector store)
+2. **Upload some documents** via `/documents/upload`
+3. **Start chatting** via `/chat/ask`
+4. **Monitor health** via `/health` and `/metrics`
+5. **Scale up** by switching to production providers
 
-### Local Development Setup
-```bash
-# Create virtual environment
-python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
+---
 
-# Install dependencies
-pip install -r requirements.txt
-
-# Set up environment
-cp .env.example .env
-
-# Run database migrations (if needed)
-alembic upgrade head
-
-# Start the development server
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
-```
-
-### Testing
-```bash
-# Run tests
-pytest
-
-# Run with coverage
-pytest --cov=app tests/
-
-# Run specific test file
-pytest tests/test_auth.py
-```
-
-### Adding New LLM Providers
-1. Create a new service class inheriting from `BaseLLMService` in `app/generation/llm_factory.py`
-2. Add the provider to the `LLMProvider` enum in `app/enums/__init__.py`
-3. Register the service in the `LLMFactory`
-4. Add configuration options in `config.py`
-
-### Adding New Document Types
-1. Extend the `DocumentProcessor` class in `app/ingestion/document_processor.py`
-2. Add the file extension to `FileType` enum
-3. Update the allowed extensions in configuration
-
-## Monitoring & Observability
-
-### Health Checks
-- **Basic:** `GET http://localhost:8000/health/`
-- **Detailed:** `GET http://localhost:8000/health/detailed`
-- **Ping:** `GET http://localhost:8000/health/ping`
-
-### Logging
-Logs are structured and include:
-- Request IDs for tracing
-- Performance metrics
-- Error details
-- User actions (anonymized)
-
-### Metrics
-The application exposes metrics for:
-- Request latency
-- Error rates
-- Document processing times
-- Vector search performance
-
-## Contributing
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add some amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
-
-
-### v1.0.0
-- Initial release
-- Multi-provider LLM support
-- Vector search with ChromaDB
-- Authentication and authorization
-- Document processing pipeline
-- Docker Compose deployment
-
-
+**🚀 You're all set! The RAG LLM Template v2.0 is ready for production use.**
