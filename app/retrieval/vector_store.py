@@ -1,234 +1,150 @@
-from typing import List, Dict, Any, Optional, Tuple
-import uuid
+"""
+Legacy Vector Store Module for Backward Compatibility
+This module provides v1.0 compatible ChromaVectorStore interface
+"""
+
+from typing import List, Dict, Any, Optional
+from app.retrieval.vector_store_factory import ChromaVectorStore as ChromaVectorStoreBase
 from app.embeddings.embedding_factory import BaseEmbeddingService
-from app.exceptions import VectorStoreError
+from config import settings
 from app.logger import logger
 
 
-class ChromaVectorStore:
-    """ChromaDB vector store implementation"""
+class ChromaVectorStore(ChromaVectorStoreBase):
+    """Legacy ChromaVectorStore wrapper for backward compatibility"""
     
-    def __init__(
+    def similarity_search(
         self,
-        host: str,
-        port: int,
-        collection_name: str,
-        persist_directory: str,
-        embedding_service: BaseEmbeddingService
-    ):
-        self.host = host
-        self.port = port
-        self.collection_name = collection_name
-        self.persist_directory = persist_directory
-        self.embedding_service = embedding_service
-        self.client = None
-        self.collection = None
-    
-    async def initialize(self):
-        """Initialize ChromaDB client and collection"""
-        try:
-            import chromadb
-            
-            # Use PersistentClient for local storage
-            self.client = chromadb.PersistentClient(
-                path=self.persist_directory
-            )
-            
-            # Get or create collection
-            try:
-                self.collection = self.client.get_collection(name=self.collection_name)
-                logger.info(f"Connected to existing ChromaDB collection: {self.collection_name}")
-            except Exception:
-                # Create new collection if it doesn't exist
-                self.collection = self.client.create_collection(
-                    name=self.collection_name,
-                    metadata={"description": "RAG document embeddings"}
-                )
-                logger.info(f"Created new ChromaDB collection: {self.collection_name}")
-            
-        except ImportError:
-            raise VectorStoreError("ChromaDB library not installed")
-        except Exception as e:
-            raise VectorStoreError(f"Failed to initialize ChromaDB: {str(e)}")
-    
-    async def add_documents(
-        self,
-        documents: List[str],
-        metadatas: List[Dict[str, Any]],
-        ids: Optional[List[str]] = None
-    ) -> List[str]:
-        """Add documents to the vector store"""
-        try:
-            if not self.collection:
-                raise VectorStoreError("ChromaDB collection not initialized")
-            
-            if not ids:
-                ids = [str(uuid.uuid4()) for _ in documents]
-            
-            # Generate embeddings
-            embeddings = await self.embedding_service.embed_texts(documents)
-            
-            # Add to ChromaDB
-            self.collection.add(
-                embeddings=embeddings,
-                documents=documents,
-                metadatas=metadatas,
-                ids=ids
-            )
-            
-            logger.info(f"Added {len(documents)} documents to ChromaDB")
-            return ids
-            
-        except Exception as e:
-            raise VectorStoreError(f"Failed to add documents to ChromaDB: {str(e)}")
-    
-    async def search(
-        self,
-        query: str,
+        query_embedding: List[float] = None,
+        query: str = None,
         n_results: int = 5,
         where: Optional[Dict[str, Any]] = None,
-        score_threshold: Optional[float] = None
+        include_distances: bool = True
     ) -> List[Dict[str, Any]]:
-        """Search for similar documents"""
-        try:
-            if not self.collection:
-                logger.warning("ChromaDB collection not initialized, attempting to initialize...")
-                await self.initialize()
-            
-            # Log collection stats before search
-            try:
-                count = self.collection.count()
-                logger.info(f"Collection has {count} documents before search")
-            except:
-                pass
-            
-            # Generate query embedding
-            query_embedding = await self.embedding_service.embed_text(query)
-            logger.info(f"Generated query embedding for: '{query[:50]}...'")
-            
-            # Perform search
-            logger.info(f"Searching with n_results={n_results}, where={where}")
-            results = self.collection.query(
-                query_embeddings=[query_embedding],
+        """Legacy synchronous similarity search method"""
+        import asyncio
+        
+        # If query_embedding provided, need to search directly
+        if query_embedding and not query:
+            # Create a temporary query method that uses the embedding directly
+            results = asyncio.run(self._search_by_embedding(
+                query_embedding, n_results, where
+            ))
+        else:
+            # Use the async search method
+            results = asyncio.run(self.search(
+                query=query or "",
                 n_results=n_results,
                 where=where,
-                include=["documents", "metadatas", "distances"]
-            )
-            
-            # Log raw results
-            logger.info(f"Raw search results - documents found: {len(results.get('documents', [[]])[0])}")
-            
-            # Format results
-            formatted_results = []
-            if results["documents"] and results["documents"][0]:
-                for i in range(len(results["documents"][0])):
-                    distance = results["distances"][0][i]
-                    # Convert distance to similarity score (1 - distance)
-                    similarity_score = 1 - distance
-                    
-                    # Apply score threshold if specified
-                    if score_threshold and similarity_score < score_threshold:
-                        logger.debug(f"Skipping result with score {similarity_score} below threshold {score_threshold}")
-                        continue
-                    
-                    formatted_results.append({
-                        "id": results["ids"][0][i],
-                        "content": results["documents"][0][i],
-                        "metadata": results["metadatas"][0][i] or {},
-                        "score": similarity_score
-                    })
-            
-            logger.info(f"Found {len(formatted_results)} similar documents for query after filtering")
-            return formatted_results
-            
-        except Exception as e:
-            raise VectorStoreError(f"Failed to search ChromaDB: {str(e)}")
+                score_threshold=None
+            ))
+        
+        # Convert to legacy format
+        for result in results:
+            if include_distances and "score" in result:
+                result["similarity"] = result["score"]
+                result["distance"] = 1 - result["score"]
+            result["document"] = result.get("content", "")
+        
+        return results
     
-    async def get_document(self, document_id: str) -> Optional[Dict[str, Any]]:
-        """Get a specific document by ID"""
+    async def _search_by_embedding(
+        self,
+        query_embedding: List[float],
+        n_results: int,
+        where: Optional[Dict[str, Any]]
+    ) -> List[Dict[str, Any]]:
+        """Search using a pre-computed embedding"""
+        if not self.collection:
+            raise ValueError("ChromaDB collection not initialized")
+        
+        results = self.collection.query(
+            query_embeddings=[query_embedding],
+            n_results=n_results,
+            where=where,
+            include=["documents", "metadatas", "distances"]
+        )
+        
+        formatted_results = []
+        if results["documents"] and results["documents"][0]:
+            for i in range(len(results["documents"][0])):
+                distance = results["distances"][0][i] if results["distances"] else 0
+                similarity_score = 1 - distance
+                
+                formatted_results.append({
+                    "id": results["ids"][0][i],
+                    "content": results["documents"][0][i],
+                    "metadata": results["metadatas"][0][i] or {},
+                    "score": similarity_score
+                })
+        
+        return formatted_results
+    
+    def get_document(self, document_id: str) -> Optional[Dict[str, Any]]:
+        """Get a single document by ID (legacy method)"""
+        if not self.collection:
+            return None
+        
         try:
-            if not self.collection:
-                raise VectorStoreError("ChromaDB collection not initialized")
-            
-            results = self.collection.get(
+            result = self.collection.get(
                 ids=[document_id],
                 include=["documents", "metadatas"]
             )
             
-            if results["documents"] and results["documents"][0]:
+            if result["documents"] and result["documents"][0]:
                 return {
                     "id": document_id,
-                    "content": results["documents"][0],
-                    "metadata": results["metadatas"][0] or {}
+                    "document": result["documents"][0],
+                    "metadata": result["metadatas"][0] if result["metadatas"] else {}
                 }
-            
             return None
-            
         except Exception as e:
-            raise VectorStoreError(f"Failed to get document from ChromaDB: {str(e)}")
+            logger.error(f"Error getting document {document_id}: {str(e)}")
+            return None
     
-    async def delete_documents(self, document_ids: List[str]) -> int:
-        """Delete documents by IDs"""
-        try:
-            if not self.collection:
-                raise VectorStoreError("ChromaDB collection not initialized")
-            
-            self.collection.delete(ids=document_ids)
-            logger.info(f"Deleted {len(document_ids)} documents from ChromaDB")
-            return len(document_ids)
-            
-        except Exception as e:
-            raise VectorStoreError(f"Failed to delete documents from ChromaDB: {str(e)}")
+    def delete_documents(self, document_ids: List[str]) -> int:
+        """Delete documents by IDs (legacy synchronous method)"""
+        import asyncio
+        return asyncio.run(super().delete_documents(document_ids))
     
-    async def update_document(
-        self,
-        document_id: str,
-        document: str,
-        metadata: Dict[str, Any]
-    ):
-        """Update a document"""
-        try:
-            if not self.collection:
-                raise VectorStoreError("ChromaDB collection not initialized")
+    def get_collection_info(self) -> Dict[str, Any]:
+        """Get collection information (legacy method)"""
+        import asyncio
+        return asyncio.run(self.get_collection_stats())
 
-            embedding = await self.embedding_service.embed_text(document)
-            
-            # Update in ChromaDB
-            self.collection.update(
-                ids=[document_id],
-                embeddings=[embedding],
-                documents=[document],
-                metadatas=[metadata]
-            )
-            
-            logger.info(f"Updated document {document_id} in ChromaDB")
-            
-        except Exception as e:
-            raise VectorStoreError(f"Failed to update document in ChromaDB: {str(e)}")
+
+def create_chroma_vector_store(
+    collection_name: str = "documents",
+    persist_directory: str = "./data/vector_store",
+    embedding_service: Optional[BaseEmbeddingService] = None
+) -> ChromaVectorStore:
+    """
+    Create a ChromaVectorStore with legacy interface
     
-    async def get_collection_stats(self) -> Dict[str, Any]:
-        """Get collection statistics"""
-        try:
-            if not self.collection:
-                raise VectorStoreError("ChromaDB collection not initialized")
-            
-            count = self.collection.count()
-            return {
-                "collection_name": self.collection_name,
-                "document_count": count,
-                "embedding_dimension": self.embedding_service.get_dimension()
-            }
-            
-        except Exception as e:
-            raise VectorStoreError(f"Failed to get collection stats: {str(e)}")
+    Args:
+        collection_name: Name of the ChromaDB collection
+        persist_directory: Directory to persist ChromaDB data
+        embedding_service: Optional embedding service instance
+        
+    Returns:
+        ChromaVectorStore instance with legacy interface
+    """
     
-    async def close(self):
-        """Close the vector store connection"""
-        try:
-            if self.client:
-                # ChromaDB doesn't have an explicit close method for HTTP client
-                self.client = None
-                self.collection = None
-                logger.info("Closed ChromaDB connection")
-        except Exception as e:
-            logger.error(f"Error closing ChromaDB connection: {str(e)}")
+    # Create embedding service if not provided
+    if embedding_service is None:
+        from app.embeddings.embedding_factory import EmbeddingFactory
+        embedding_factory = EmbeddingFactory(settings)
+        embedding_service = embedding_factory.create_embedding_service("local")
+    
+    # Update settings for this instance
+    settings.vector_collection_name = collection_name
+    settings.vector_persist_directory = persist_directory
+    
+    # Create and initialize the vector store
+    vector_store = ChromaVectorStore(settings, embedding_service)
+    
+    # Initialize synchronously for legacy compatibility
+    import asyncio
+    asyncio.run(vector_store.initialize())
+    
+    return vector_store
