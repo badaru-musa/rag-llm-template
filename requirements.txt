@@ -3,6 +3,7 @@ fastapi==0.104.1
 uvicorn[standard]==0.24.0
 pydantic[email]==2.5.0
 pydantic-settings==2.1.0
+dependency-injector
 
 # Database Dependencies - Multiple Options
 sqlalchemy==2.0.23
