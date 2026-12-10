@@ -38,7 +38,6 @@ langchain-community==0.0.10
 langchain-openai==0.0.2
 langchain-anthropic==0.0.1
 langchain-google-genai==0.0.1
-langchain-ollama==0.0.1
 langchain-chroma==0.1.0
 langchain-pinecone==0.0.1
 langchain-weaviate==0.0.1

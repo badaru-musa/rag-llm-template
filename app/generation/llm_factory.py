@@ -198,7 +198,10 @@ class OllamaService(BaseLLMService):
     def _initialize_llm(self) -> None:
         """Initialize Ollama LLM"""
         try:
-            from langchain_ollama import ChatOllama
+            # ChatOllama comes from langchain-community. Every langchain-ollama
+            # release needs langchain-core 0.2.20 or later, and the pinned
+            # LangChain packages need langchain-core below 0.2.
+            from langchain_community.chat_models import ChatOllama
             
             self.llm = ChatOllama(
                 base_url=self.config.ollama_base_url,
@@ -207,7 +210,7 @@ class OllamaService(BaseLLMService):
                 verbose=self.config.langchain_verbose,
             )
         except ImportError:
-            raise ConfigurationError("langchain-ollama library not installed")
+            raise ConfigurationError("langchain-community library not installed")
 
 
 class LocalLLMService(BaseLLMService):
