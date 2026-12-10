@@ -26,49 +26,48 @@ class BaseEmbeddingService(ABC):
 
 
 class LocalEmbeddingService(BaseEmbeddingService):
-    pass
-#     """Local embedding service using sentence-transformers"""
+    """Local embedding service using sentence-transformers"""
     
-#     def __init__(self, config: Settings):
-#         self.config = config
-#         self.model = None
-#         self._initialize_model()
+    def __init__(self, config: Settings):
+        self.config = config
+        self.model = None
+        self._initialize_model()
     
-#     def _initialize_model(self):
-#         """Initialize the local embedding model"""
-#         try:
-#             from sentence_transformers import SentenceTransformer
-#             self.model = SentenceTransformer(self.config.local_embedding_model)
-#         except ImportError:
-#             raise ConfigurationError("sentence-transformers library not installed")
-#         except Exception as e:
-#             raise EmbeddingServiceError(f"Failed to load local embedding model: {str(e)}")
+    def _initialize_model(self):
+        """Initialize the local embedding model"""
+        try:
+            from sentence_transformers import SentenceTransformer
+            self.model = SentenceTransformer(self.config.local_embedding_model)
+        except ImportError:
+            raise ConfigurationError("sentence-transformers library not installed")
+        except Exception as e:
+            raise EmbeddingServiceError(f"Failed to load local embedding model: {str(e)}")
     
-#     async def embed_text(self, text: str) -> List[float]:
-#         """Generate embedding for a single text"""
-#         try:
-#             if not self.model:
-#                 raise EmbeddingServiceError("Embedding model not initialized")
+    async def embed_text(self, text: str) -> List[float]:
+        """Generate embedding for a single text"""
+        try:
+            if not self.model:
+                raise EmbeddingServiceError("Embedding model not initialized")
             
-#             embedding = self.model.encode(text, convert_to_numpy=True)
-#             return embedding.tolist()
-#         except Exception as e:
-#             raise EmbeddingServiceError(f"Failed to generate embedding: {str(e)}")
+            embedding = self.model.encode(text, convert_to_numpy=True)
+            return embedding.tolist()
+        except Exception as e:
+            raise EmbeddingServiceError(f"Failed to generate embedding: {str(e)}")
     
-#     async def embed_texts(self, texts: List[str]) -> List[List[float]]:
-#         """Generate embeddings for multiple texts"""
-#         try:
-#             if not self.model:
-#                 raise EmbeddingServiceError("Embedding model not initialized")
+    async def embed_texts(self, texts: List[str]) -> List[List[float]]:
+        """Generate embeddings for multiple texts"""
+        try:
+            if not self.model:
+                raise EmbeddingServiceError("Embedding model not initialized")
             
-#             embeddings = self.model.encode(texts, convert_to_numpy=True)
-#             return embeddings.tolist()
-#         except Exception as e:
-#             raise EmbeddingServiceError(f"Failed to generate embeddings: {str(e)}")
+            embeddings = self.model.encode(texts, convert_to_numpy=True)
+            return embeddings.tolist()
+        except Exception as e:
+            raise EmbeddingServiceError(f"Failed to generate embeddings: {str(e)}")
     
-#     def get_dimension(self) -> int:
-#         """Get the dimension of the embeddings"""
-#         return self.config.embedding_dimension
+    def get_dimension(self) -> int:
+        """Get the dimension of the embeddings"""
+        return self.config.embedding_dimension
 
 
 class OpenAIEmbeddingService(BaseEmbeddingService):
@@ -175,15 +174,210 @@ class AzureOpenAIEmbeddingService(BaseEmbeddingService):
         return self.config.openai_embedding_dimension
 
 
+class GoogleEmbeddingService(BaseEmbeddingService):
+    """Google embedding service"""
+    
+    def __init__(self, config: Settings):
+        self.config = config
+        self._validate_config()
+        self._initialize_client()
+    
+    def _validate_config(self):
+        """Validate Google configuration"""
+        if not self.config.google_api_key:
+            raise ConfigurationError("Google API key is required")
+    
+    def _initialize_client(self):
+        """Initialize Google client"""
+        try:
+            import google.generativeai as genai
+            genai.configure(api_key=self.config.google_api_key)
+            self.client = genai
+        except ImportError:
+            raise ConfigurationError("Google Generative AI library not installed")
+    
+    async def embed_text(self, text: str) -> List[float]:
+        """Generate embedding for a single text"""
+        try:
+            result = self.client.embed_content(
+                model=self.config.google_embedding_model,
+                content=text,
+                task_type="retrieval_document"
+            )
+            return result['embedding']
+        except Exception as e:
+            raise EmbeddingServiceError(f"Google embedding API error: {str(e)}")
+    
+    async def embed_texts(self, texts: List[str]) -> List[List[float]]:
+        """Generate embeddings for multiple texts"""
+        try:
+            embeddings = []
+            for text in texts:
+                result = self.client.embed_content(
+                    model=self.config.google_embedding_model,
+                    content=text,
+                    task_type="retrieval_document"
+                )
+                embeddings.append(result['embedding'])
+            return embeddings
+        except Exception as e:
+            raise EmbeddingServiceError(f"Google embedding API error: {str(e)}")
+    
+    def get_dimension(self) -> int:
+        """Get the dimension of the embeddings"""
+        return self.config.google_embedding_dimension
+
+
+class OllamaEmbeddingService(BaseEmbeddingService):
+    """Ollama embedding service for local models"""
+    
+    def __init__(self, config: Settings):
+        self.config = config
+        self._initialize_client()
+    
+    def _initialize_client(self):
+        """Initialize Ollama client"""
+        try:
+            import ollama
+            self.client = ollama.Client(host=self.config.ollama_base_url)
+        except ImportError:
+            raise ConfigurationError("Ollama library not installed")
+    
+    async def embed_text(self, text: str) -> List[float]:
+        """Generate embedding for a single text"""
+        try:
+            response = self.client.embeddings(
+                model=self.config.ollama_embedding_model,
+                prompt=text
+            )
+            return response['embedding']
+        except Exception as e:
+            raise EmbeddingServiceError(f"Ollama embedding error: {str(e)}")
+    
+    async def embed_texts(self, texts: List[str]) -> List[List[float]]:
+        """Generate embeddings for multiple texts"""
+        try:
+            embeddings = []
+            for text in texts:
+                response = self.client.embeddings(
+                    model=self.config.ollama_embedding_model,
+                    prompt=text
+                )
+                embeddings.append(response['embedding'])
+            return embeddings
+        except Exception as e:
+            raise EmbeddingServiceError(f"Ollama embedding error: {str(e)}")
+    
+    def get_dimension(self) -> int:
+        """Get the dimension of the embeddings"""
+        return self.config.ollama_embedding_dimension
+
+
+class CohereEmbeddingService(BaseEmbeddingService):
+    """Cohere embedding service"""
+    
+    def __init__(self, config: Settings):
+        self.config = config
+        self._validate_config()
+        self._initialize_client()
+    
+    def _validate_config(self):
+        """Validate Cohere configuration"""
+        if not self.config.cohere_api_key:
+            raise ConfigurationError("Cohere API key is required")
+    
+    def _initialize_client(self):
+        """Initialize Cohere client"""
+        try:
+            import cohere
+            self.client = cohere.Client(self.config.cohere_api_key)
+        except ImportError:
+            raise ConfigurationError("Cohere library not installed")
+    
+    async def embed_text(self, text: str) -> List[float]:
+        """Generate embedding for a single text"""
+        try:
+            response = self.client.embed(
+                texts=[text],
+                model=self.config.cohere_embedding_model
+            )
+            return response.embeddings[0]
+        except Exception as e:
+            raise EmbeddingServiceError(f"Cohere embedding API error: {str(e)}")
+    
+    async def embed_texts(self, texts: List[str]) -> List[List[float]]:
+        """Generate embeddings for multiple texts"""
+        try:
+            response = self.client.embed(
+                texts=texts,
+                model=self.config.cohere_embedding_model
+            )
+            return response.embeddings
+        except Exception as e:
+            raise EmbeddingServiceError(f"Cohere embedding API error: {str(e)}")
+    
+    def get_dimension(self) -> int:
+        """Get the dimension of the embeddings"""
+        return self.config.cohere_embedding_dimension
+
+
+class AnthropicEmbeddingService(BaseEmbeddingService):
+    """Anthropic embedding service (using text completion for embeddings)"""
+    
+    def __init__(self, config: Settings):
+        self.config = config
+        self._validate_config()
+        self._initialize_embedding_model()
+    
+    def _validate_config(self):
+        """Validate Anthropic configuration"""
+        if not self.config.anthropic_api_key:
+            raise ConfigurationError("Anthropic API key is required")
+    
+    def _initialize_embedding_model(self):
+        """Initialize a local model for embeddings since Anthropic doesn't provide embeddings"""
+        try:
+            from sentence_transformers import SentenceTransformer
+            # Note: Anthropic doesn't provide embedding models, so we use a local model
+            self.model = SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2")
+        except ImportError:
+            raise ConfigurationError("sentence-transformers library required for Anthropic embeddings fallback")
+    
+    async def embed_text(self, text: str) -> List[float]:
+        """Generate embedding for a single text"""
+        try:
+            # Note: Anthropic doesn't provide embedding models, so we use a local model
+            embedding = self.model.encode(text, convert_to_numpy=True)
+            return embedding.tolist()
+        except Exception as e:
+            raise EmbeddingServiceError(f"Failed to generate embedding: {str(e)}")
+    
+    async def embed_texts(self, texts: List[str]) -> List[List[float]]:
+        """Generate embeddings for multiple texts"""
+        try:
+            embeddings = self.model.encode(texts, convert_to_numpy=True)
+            return embeddings.tolist()
+        except Exception as e:
+            raise EmbeddingServiceError(f"Failed to generate embeddings: {str(e)}")
+    
+    def get_dimension(self) -> int:
+        """Get the dimension of the embeddings"""
+        return 384
+
+
 class EmbeddingFactory:
     """Factory for creating embedding services"""
     
     def __init__(self, config: Settings):
         self.config = config
         self._services = {
-            # EmbeddingProvider.LOCAL: LocalEmbeddingService,
+            EmbeddingProvider.LOCAL: LocalEmbeddingService,
             EmbeddingProvider.OPENAI: OpenAIEmbeddingService,
             EmbeddingProvider.AZURE_OPENAI: AzureOpenAIEmbeddingService,
+            EmbeddingProvider.GOOGLE: GoogleEmbeddingService,
+            EmbeddingProvider.OLLAMA: OllamaEmbeddingService,
+            EmbeddingProvider.COHERE: CohereEmbeddingService,
+            EmbeddingProvider.ANTHROPIC: AnthropicEmbeddingService,
         }
     
     def create_embedding_service(self, provider: str) -> BaseEmbeddingService:
@@ -198,3 +392,11 @@ class EmbeddingFactory:
             raise ConfigurationError(f"Embedding service not found for provider: {provider}")
         
         return service_class(self.config)
+    
+    def register_service(self, provider: EmbeddingProvider, service_class: type):
+        """Register a custom embedding service"""
+        self._services[provider] = service_class
+    
+    def list_providers(self) -> List[str]:
+        """List available embedding providers"""
+        return [provider.value for provider in self._services.keys()]
