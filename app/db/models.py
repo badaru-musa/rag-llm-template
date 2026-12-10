@@ -4,6 +4,7 @@ SQLAlchemy models compatible with multiple database backends
 """
 
 from sqlalchemy import Column, Integer, String, Text, DateTime, Boolean, ForeignKey, Float, JSON, LargeBinary
+from sqlalchemy import event
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import relationship, backref
 from sqlalchemy.dialects import postgresql, mysql, sqlite
@@ -15,6 +16,19 @@ from app.enums import UserRole, DocumentStatus, FileType, ChatRole
 
 # Base class for all models
 Base = declarative_base()
+
+
+@event.listens_for(Base, "init", propagate=True)
+def _reject_metadata_keyword(target, args, kwargs):
+    """Reject the keyword "metadata" in a model constructor.
+
+    The JSON attribute is "meta". Without this check, SQLAlchemy accepts
+    metadata=... with no error and does not store the value.
+    """
+    if "metadata" in kwargs:
+        raise TypeError(
+            f'{type(target).__name__}() got the keyword "metadata". Use "meta".'
+        )
 
 
 class TimestampMixin:
