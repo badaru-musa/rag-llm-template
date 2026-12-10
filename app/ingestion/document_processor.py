@@ -204,11 +204,11 @@ class DocumentProcessor:
     async def _process_pdf(self, file_path: str) -> str:
         """Process PDF files"""
         try:
-            import PyPDF2
+            import pypdf
             
             content = []
             with open(file_path, 'rb') as file:
-                pdf_reader = PyPDF2.PdfReader(file)
+                pdf_reader = pypdf.PdfReader(file)
                 
                 for page_num, page in enumerate(pdf_reader.pages):
                     try:
@@ -223,7 +223,7 @@ class DocumentProcessor:
             
         except ImportError:
             raise DocumentProcessingError(
-                "PyPDF2 library not available for PDF processing",
+                "pypdf library not available for PDF processing",
                 stage="pdf_processing"
             )
         except Exception as e:
