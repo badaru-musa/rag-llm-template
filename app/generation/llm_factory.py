@@ -1,4 +1,4 @@
-from typing import List, Dict, Any, Optional, AsyncGenerator
+from typing import List, Dict, Any, Optional, AsyncGenerator, Tuple
 from abc import ABC, abstractmethod
 from langchain_core.language_models.base import BaseLanguageModel
 from langchain_core.language_models.llms import LLM
@@ -9,6 +9,19 @@ from app.enums import LLMProvider
 from app.exceptions import LLMServiceError, ConfigurationError
 from config import Settings
 from app.logger import logger
+
+
+def _model_with(model: BaseLanguageModel, **changes: Any) -> BaseLanguageModel:
+    """Return a new LangChain model with some fields changed. The old model keeps its values.
+
+    Do not use model.copy(update=...): pydantic v1 leaves out every field
+    declared with exclude=True, such as callbacks, and the copy then fails on
+    its first call. construct() keeps every value, including the API client.
+    """
+    return type(model).construct(
+        _fields_set=set(model.__fields_set__) | set(changes),
+        **{**model.__dict__, **changes},
+    )
 
 
 class BaseLLMService(ABC):
@@ -24,6 +37,25 @@ class BaseLLMService(ABC):
         """Initialize the LangChain LLM"""
         pass
     
+    def _limit_answer(self, max_tokens: int) -> Tuple[BaseLanguageModel, Dict[str, Any]]:
+        """Return the model and the call keywords that limit one answer to max_tokens.
+
+        ChatOpenAI and AzureChatOpenAI add call keywords to the request, so the
+        default passes max_tokens as a call keyword. A service whose model reads
+        the limit from another place overrides this method. Never change
+        self.llm here: one service object serves every request.
+        """
+        return self.llm, {"max_tokens": max_tokens}
+    
+    def _model_for_call(
+        self, max_tokens: Optional[int], kwargs: Dict[str, Any]
+    ) -> Tuple[BaseLanguageModel, Dict[str, Any]]:
+        """Return the model and the call keywords for one request."""
+        if max_tokens is None:
+            return self.llm, dict(kwargs)
+        llm, limit_kwargs = self._limit_answer(max_tokens)
+        return llm, {**kwargs, **limit_kwargs}
+    
     async def generate_response(
         self,
         messages: List[Dict[str, str]],
@@ -33,15 +65,16 @@ class BaseLLMService(ABC):
     ) -> str:
         """Generate a response from the LLM"""
         try:
-            if isinstance(self.llm, BaseChatModel):
+            llm, call_kwargs = self._model_for_call(max_tokens, kwargs)
+            if isinstance(llm, BaseChatModel):
                 # Convert messages to LangChain format
                 lc_messages = self._convert_messages(messages)
-                response = await self.llm.ainvoke(lc_messages, **kwargs)
+                response = await llm.ainvoke(lc_messages, **call_kwargs)
                 return response.content
             else:
                 # For non-chat models, combine messages into a single prompt
                 prompt = self._messages_to_prompt(messages)
-                response = await self.llm.ainvoke(prompt, **kwargs)
+                response = await llm.ainvoke(prompt, **call_kwargs)
                 return response
         except Exception as e:
             logger.error(f"LLM generation error: {str(e)}")
@@ -56,14 +89,15 @@ class BaseLLMService(ABC):
     ) -> AsyncGenerator[str, None]:
         """Generate a streaming response from the LLM"""
         try:
-            if isinstance(self.llm, BaseChatModel):
+            llm, call_kwargs = self._model_for_call(max_tokens, kwargs)
+            if isinstance(llm, BaseChatModel):
                 lc_messages = self._convert_messages(messages)
-                async for chunk in self.llm.astream(lc_messages, **kwargs):
+                async for chunk in llm.astream(lc_messages, **call_kwargs):
                     if hasattr(chunk, 'content') and chunk.content:
                         yield chunk.content
             else:
                 prompt = self._messages_to_prompt(messages)
-                async for chunk in self.llm.astream(prompt, **kwargs):
+                async for chunk in llm.astream(prompt, **call_kwargs):
                     if chunk:
                         yield chunk
         except Exception as e:
@@ -172,6 +206,11 @@ class AnthropicService(BaseLLMService):
             )
         except ImportError:
             raise ConfigurationError("langchain-anthropic library not installed")
+    
+    def _limit_answer(self, max_tokens: int) -> Tuple[BaseLanguageModel, Dict[str, Any]]:
+        # ChatAnthropicMessages 0.0.2 ignores call keywords and sends its
+        # max_tokens field. Work on a copy, so that self.llm keeps its value.
+        return _model_with(self.llm, max_tokens=max_tokens), {}
 
 
 class GoogleService(BaseLLMService):
@@ -193,6 +232,12 @@ class GoogleService(BaseLLMService):
             )
         except ImportError:
             raise ConfigurationError("langchain-google-genai library not installed")
+    
+    def _limit_answer(self, max_tokens: int) -> Tuple[BaseLanguageModel, Dict[str, Any]]:
+        # ChatGoogleGenerativeAI 0.0.1 builds generation_config from its
+        # max_output_tokens field, and passes call keywords to generate_content.
+        # Work on a copy, so that self.llm keeps its value.
+        return _model_with(self.llm, max_output_tokens=max_tokens), {}
 
 
 class OllamaService(BaseLLMService):
@@ -214,6 +259,11 @@ class OllamaService(BaseLLMService):
             )
         except ImportError:
             raise ConfigurationError("langchain-community library not installed")
+    
+    def _limit_answer(self, max_tokens: int) -> Tuple[BaseLanguageModel, Dict[str, Any]]:
+        # ChatOllama in langchain-community 0.0.10 has no num_predict field,
+        # but it adds call keywords to the "options" of the request.
+        return self.llm, {"num_predict": max_tokens}
 
 
 class LocalLLMService(BaseLLMService):
@@ -246,6 +296,13 @@ class LocalLLMService(BaseLLMService):
         except Exception as e:
             logger.warning(f"Failed to initialize local LLM: {str(e)}")
             raise ConfigurationError("Local LLM initialization failed")
+    
+    def _limit_answer(self, max_tokens: int) -> Tuple[BaseLanguageModel, Dict[str, Any]]:
+        # HuggingFacePipeline in langchain-community 0.0.10 calls the pipeline
+        # with the prompts only, so one call cannot set a limit. The shared
+        # pipeline keeps max_length=1000 for every request.
+        logger.warning("The local LLM ignores max_tokens", max_tokens=max_tokens)
+        return self.llm, {}
 
 
 class LangChainLLMFactory:
