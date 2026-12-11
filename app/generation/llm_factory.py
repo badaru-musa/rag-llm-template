@@ -156,14 +156,17 @@ class AnthropicService(BaseLLMService):
     def _initialize_llm(self) -> None:
         """Initialize Anthropic LLM"""
         try:
-            from langchain_anthropic import ChatAnthropic
+            # langchain-anthropic 0.0.1 exports only ChatAnthropicMessages. It
+            # takes model_name= and anthropic_api_key=. It ignores an unknown
+            # keyword such as api_key= without an error.
+            from langchain_anthropic import ChatAnthropicMessages
             
             if not self.config.anthropic_api_key:
                 raise ConfigurationError("Anthropic API key is required")
             
-            self.llm = ChatAnthropic(
-                api_key=self.config.anthropic_api_key,
-                model=self.config.anthropic_model,
+            self.llm = ChatAnthropicMessages(
+                anthropic_api_key=self.config.anthropic_api_key,
+                model_name=self.config.anthropic_model,
                 temperature=0.7,
                 verbose=self.config.langchain_verbose,
             )
