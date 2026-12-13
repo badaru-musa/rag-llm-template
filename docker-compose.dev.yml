@@ -1,0 +1,187 @@
+# Development environment Docker Compose override
+# Use with: docker compose -f docker-compose.yml -f docker-compose.dev.yml up
+
+version: '3.8'
+
+services:
+  # =============================================================================
+  # Development App Configuration
+  # =============================================================================
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: development
+    environment:
+      - DEBUG=True
+      - LOG_LEVEL=DEBUG
+      - LANGCHAIN_VERBOSE=True
+      - APP_ENV=development
+      # Use local services
+      - DATABASE_TYPE=sqlite
+      - VECTOR_STORE_TYPE=chromadb
+      - LLM_PROVIDER=ollama
+      - EMBEDDING_PROVIDER=local
+    volumes:
+      # Mount source code for development
+      - ./app:/app/app
+      - ./main.py:/app/main.py
+      - ./config.py:/app/config.py
+      - ./cli.py:/app/cli.py
+      # Mount data directories
+      - ./data:/app/data
+      - ./logs:/app/logs
+    ports:
+      - "8000:8000"
+      - "8001:8001"  # Additional port for debugging
+    command: ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+    depends_on:
+      - ollama
+      - chromadb
+    restart: unless-stopped
+
+  # =============================================================================
+  # Ollama for Local LLM Development
+  # =============================================================================
+  ollama:
+    image: ollama/ollama:latest
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    environment:
+      - OLLAMA_HOST=0.0.0.0
+    restart: unless-stopped
+    networks:
+      - rag-network
+    # Uncomment if you have NVIDIA GPU
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+
+  # =============================================================================
+  # ChromaDB for Development
+  # =============================================================================
+  chromadb:
+    image: chromadb/chroma:latest
+    ports:
+      - "8002:8000"  # Different port to avoid conflicts
+    environment:
+      - CHROMA_SERVER_HOST=0.0.0.0
+      - CHROMA_SERVER_HTTP_PORT=8000
+      - CHROMA_SERVER_CORS_ALLOW_ORIGINS=["http://localhost:3000","http://localhost:8000"]
+    volumes:
+      - chroma_dev_data:/chroma/chroma
+    restart: unless-stopped
+    networks:
+      - rag-network
+
+  # =============================================================================
+  # Development Database (SQLite handled by app, but PostgreSQL available)
+  # =============================================================================
+  db-dev:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: ragllm_dev
+      POSTGRES_USER: devuser
+      POSTGRES_PASSWORD: devpass
+    volumes:
+      - postgres_dev_data:/var/lib/postgresql/data
+    ports:
+      - "5433:5432"  # Different port for dev
+    restart: unless-stopped
+    networks:
+      - rag-network
+
+  # =============================================================================
+  # Redis for Development Caching
+  # =============================================================================
+  redis-dev:
+    image: redis:7-alpine
+    ports:
+      - "6380:6379"  # Different port for dev
+    volumes:
+      - redis_dev_data:/data
+    restart: unless-stopped
+    networks:
+      - rag-network
+
+  # =============================================================================
+  # Development Tools and Utilities
+  # =============================================================================
+  
+  # Jupyter Notebook for experimentation
+  jupyter:
+    build:
+      context: .
+      dockerfile: Dockerfile.jupyter
+    ports:
+      - "8888:8888"
+    volumes:
+      - ./notebooks:/home/jovyan/work
+      - ./app:/home/jovyan/app
+      - ./data:/home/jovyan/data
+    environment:
+      - JUPYTER_ENABLE_LAB=yes
+      - JUPYTER_TOKEN=dev-token
+    restart: unless-stopped
+    networks:
+      - rag-network
+
+  # pgAdmin for database management (if using PostgreSQL)
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@ragllm.dev
+      PGADMIN_DEFAULT_PASSWORD: devpass
+      PGADMIN_CONFIG_SERVER_MODE: 'False'
+    ports:
+      - "5050:80"
+    volumes:
+      - pgadmin_dev_data:/var/lib/pgadmin
+    restart: unless-stopped
+    networks:
+      - rag-network
+    depends_on:
+      - db-dev
+
+  # =============================================================================
+  # Monitoring for Development
+  # =============================================================================
+  
+  # Simple log viewer
+  log-viewer:
+    image: amir20/dozzle:latest
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    ports:
+      - "9999:8080"
+    restart: unless-stopped
+    networks:
+      - rag-network
+
+# =============================================================================
+# Development Volumes
+# =============================================================================
+volumes:
+  ollama_data:
+    driver: local
+  chroma_dev_data:
+    driver: local
+  postgres_dev_data:
+    driver: local
+  redis_dev_data:
+    driver: local
+  pgadmin_dev_data:
+    driver: local
+
+# =============================================================================
+# Development Networks
+# =============================================================================
+networks:
+  rag-network:
+    driver: bridge
